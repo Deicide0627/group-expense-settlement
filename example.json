@@ -1,0 +1,26 @@
+{
+  "people": [
+    "Aina",
+    "Ben",
+    "Chong"
+  ],
+  "expenses": [
+    {
+      "payer": "Aina",
+      "cents": 10000,
+      "participants": [
+        "Aina",
+        "Ben",
+        "Chong"
+      ]
+    },
+    {
+      "payer": "Ben",
+      "cents": 2400,
+      "participants": [
+        "Aina",
+        "Ben"
+      ]
+    }
+  ]
+}
