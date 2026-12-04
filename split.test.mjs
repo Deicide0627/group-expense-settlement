@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { settle } from "./split.mjs";
+import { parseRinggit } from "./core.mjs";
+
+test("converts exact ringgit values without floating point rounding", () => {
+  assert.equal(parseRinggit("0.29"), 29);
+  assert.equal(parseRinggit("12.5"), 1250);
+  assert.equal(parseRinggit("10"), 1000);
+  for (const invalid of ["0", "-1", "1.999", "2e3", "90071992547410"]) {
+    assert.throws(() => parseRinggit(invalid));
+  }
+});
 
 test("splits remainder cents deterministically", () => {
   assert.deepEqual(settle(["A", "B", "C"], [{payer:"A", cents:100, participants:["A","B","C"]}]), {
