@@ -3,11 +3,11 @@
 *{box-sizing:border-box}body{margin:0;background:#f4f1ed;color:#302d2b;font:16px system-ui}main{max-width:980px;margin:auto;padding:36px 18px}h1{font-size:clamp(34px,6vw,56px);letter-spacing:-2px;margin:.3em 0}h2{font-size:19px}section{background:#fff;border:1px solid #e2dcd4;padding:20px;border-radius:14px;margin-bottom:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}form,.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:grid;gap:6px;flex:1;min-width:100px}input,select,button{font:inherit;padding:10px;border:1px solid #bdb5ad;border-radius:8px;min-width:0}button{background:#3f5645;color:white;cursor:pointer}button.secondary{background:white;color:#3f5645}fieldset{border:0;padding:0;width:100%;display:flex;gap:12px;flex-wrap:wrap}fieldset label{display:flex;align-items:center;flex:none;min-width:0}ul{padding:0;list-style:none}li{padding:10px 0;border-bottom:1px solid #e2dcd4;display:flex;gap:14px;align-items:center;justify-content:space-between}#error{color:#b02020;min-height:1.3em}strong{white-space:nowrap}@media(max-width:650px){.grid{grid-template-columns:1fr}main{padding:20px 12px}}
 </style></head><body><main><h1>Group Expense Settlement</h1><p>Split shared expenses in Malaysian ringgit and calculate suggested transfers.</p>
 <div class="actions"><button id="demo">Load demo</button><button class="secondary" id="reset">Reset</button></div><p id="error" role="alert"></p>
-<div class="grid"><div><section><h2>Participants</h2><form id="person"><label>Name<input id="name" required maxlength="40"></label><button>Add</button></form><ul id="people"></ul></section><section><h2>Add expense</h2><form id="expense"><label>Paid by<select id="payer" required></select></label><label>Amount (RM)<input id="amount" required inputmode="decimal" placeholder="45.50"></label><fieldset id="shares"><legend>Shared by</legend></fieldset><button>Add expense</button></form><ul id="expenses"></ul></section></div><div><section><h2>Net balances</h2><ul id="balances"></ul></section><section><h2>Suggested transfers</h2><ul id="transfers"></ul><p>These suggestions settle balances without moving any money.</p></section></div></div>
+<div class="grid"><div><section><h2>Participants</h2><form id="person"><label>Name<input id="name" required maxlength="40"></label><button>Add</button></form><ul id="people"></ul></section><section><h2>Add expense</h2><form id="expense"><label>Paid by<select id="payer" required></select></label><label>Amount (RM)<input id="amount" required inputmode="decimal" placeholder="45.50"></label><fieldset id="shares"><legend>Shared by</legend></fieldset><button>Add expense</button></form><ul id="expenses"></ul></section></div><div><section><h2>Net balances</h2><ul id="balances"></ul></section><section><h2>Outstanding transfers</h2><ul id="transfers"></ul><p>After a person pays outside the app, mark the matching transfer as paid.</p></section><section><h2>Repayment history</h2><ul id="repayments"></ul></section></div></div>
 </main><script type="module">
-import {settle,parseRinggit} from './core.mjs';
+import {settle,parseRinggit,recordRepayment} from './core.mjs';
 const $=id=>document.getElementById(id);
-let people=[], expenses=[];
+let people=[], expenses=[], repayments=[];
 const currency=cents=>new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'}).format(cents/100);
 function list(id,rows){$(id).replaceChildren(...rows.map(row=>{const li=document.createElement('li');li.append(...row);return li;}));}
 function button(label,action){const b=document.createElement('button');b.className='secondary';b.textContent=label;b.onclick=action;return b;}
@@ -18,15 +18,16 @@ function render(){
   if(people.includes(previous))$('payer').value=previous;
   const legend=document.createElement('legend');legend.textContent='Shared by';
   $('shares').replaceChildren(legend,...people.map(name=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=name;c.checked=true;l.append(c,document.createTextNode(name));return l;}));
-  list('people',people.map(name=>[name,button('Remove',()=>guarded(()=>{if(expenses.some(e=>e.payer===name||e.participants.includes(name)))throw Error('Remove related expenses first.');people=people.filter(p=>p!==name);} ))]));
+  list('people',people.map(name=>[name,button('Remove',()=>guarded(()=>{if(expenses.some(e=>e.payer===name||e.participants.includes(name))||repayments.some(p=>p.from===name||p.to===name))throw Error('Remove related expenses and repayments first.');people=people.filter(p=>p!==name);} ))]));
   list('expenses',expenses.map((e,i)=>[e.payer+' · '+currency(e.cents)+' · '+e.participants.join(', '),button('Remove',()=>guarded(()=>expenses.splice(i,1)))]));
+  list('repayments',repayments.length?repayments.map((p,i)=>[p.from+' → '+p.to+' · '+currency(p.cents),button('Undo',()=>guarded(()=>repayments.splice(i,1)))]):[['No repayments recorded.']]);
   if(people.length<2){list('balances',[['Add at least two participants.']]);list('transfers',[]);return;}
-  const result=settle(people,expenses);
+  const result=settle(people,expenses,repayments);
   list('balances',Object.entries(result.balances).map(([name,cents])=>[name,currency(cents)]));
-  list('transfers',result.transfers.length? result.transfers.map(t=>[t.from+' → '+t.to,currency(t.cents)]):[['All balances settled.']]);
+  list('transfers',result.transfers.length? result.transfers.map(t=>[t.from+' → '+t.to+' · '+currency(t.cents),button('Mark as paid',()=>guarded(()=>{repayments=recordRepayment(people,expenses,repayments,t);}))]):[['All balances settled.']]);
 }
 $('person').onsubmit=e=>{e.preventDefault();guarded(()=>{const name=$('name').value.trim();if(!name||people.includes(name))throw Error('Use a unique nonempty name.');people.push(name);$('name').value='';});};
-$('expense').onsubmit=e=>{e.preventDefault();guarded(()=>{const item={payer:$('payer').value,cents:parseRinggit($('amount').value),participants:[...$('shares').querySelectorAll('input:checked')].map(c=>c.value)};settle(people,[...expenses,item]);expenses.push(item);$('amount').value='';});};
-$('demo').onclick=()=>guarded(()=>{people=['Aina','Ben','Chong'];expenses=[{payer:'Aina',cents:10001,participants:[...people]},{payer:'Ben',cents:2400,participants:['Aina','Ben']}];});
-$('reset').onclick=()=>guarded(()=>{people=[];expenses=[];});render();
+$('expense').onsubmit=e=>{e.preventDefault();guarded(()=>{const item={payer:$('payer').value,cents:parseRinggit($('amount').value),participants:[...$('shares').querySelectorAll('input:checked')].map(c=>c.value)};settle(people,[...expenses,item],repayments);expenses.push(item);$('amount').value='';});};
+$('demo').onclick=()=>guarded(()=>{people=['Aina','Ben','Chong'];expenses=[{payer:'Aina',cents:10001,participants:[...people]},{payer:'Ben',cents:2400,participants:['Aina','Ben']}];repayments=[];});
+$('reset').onclick=()=>guarded(()=>{people=[];expenses=[];repayments=[];});render();
 </script></body></html>
