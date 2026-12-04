@@ -1,10 +1,11 @@
 // Amounts are integer cents. Remainder cents go to participants in listed order.
-export function settle(people, expenses) {
+export function settle(people, expenses, repayments = []) {
   if (!Array.isArray(people) || people.length < 2 || new Set(people).size !== people.length ||
       people.some(name => typeof name !== "string" || !name.trim())) {
     throw new Error("Specify at least two unique participant names.");
   }
   if (!Array.isArray(expenses)) throw new Error("Expected an expense list.");
+  if (!Array.isArray(repayments)) throw new Error("Expected a repayment list.");
   const balances = new Map(people.map(name => [name, 0]));
   let total = 0;
   for (const { payer, cents, participants } of expenses) {
@@ -22,6 +23,16 @@ export function settle(people, expenses) {
       balances.set(person, balances.get(person) - share - Number(index < remainder));
     });
   }
+  for (const { from, to, cents } of repayments) {
+    if (!balances.has(from) || !balances.has(to) || from === to ||
+        !Number.isSafeInteger(cents) || cents <= 0) {
+      throw new Error("Invalid repayment.");
+    }
+    total += cents;
+    if (!Number.isSafeInteger(total)) throw new Error("Total exceeds integer precision.");
+    balances.set(from, balances.get(from) + cents);
+    balances.set(to, balances.get(to) - cents);
+  }
   const debtors = [...balances].filter(([, amount]) => amount < 0);
   const creditors = [...balances].filter(([, amount]) => amount > 0);
   const transfers = [];
@@ -35,6 +46,17 @@ export function settle(people, expenses) {
     if (creditors[c][1] === 0) c++;
   }
   return { balances: Object.fromEntries(balances), transfers };
+}
+
+export function recordRepayment(people, expenses, repayments, transfer) {
+  const current = settle(people, expenses, repayments);
+  if (!current.transfers.some(item => item.from === transfer.from &&
+      item.to === transfer.to && item.cents === transfer.cents)) {
+    throw new Error("This outstanding transfer has changed or is already settled.");
+  }
+  const updated = [...repayments, { ...transfer }];
+  settle(people, expenses, updated);
+  return updated;
 }
 
 export function parseRinggit(value) {
