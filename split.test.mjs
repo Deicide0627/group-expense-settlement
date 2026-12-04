@@ -1,7 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { settle } from "./split.mjs";
-import { parseRinggit } from "./core.mjs";
+import { parseRinggit, recordRepayment } from "./core.mjs";
+
+test("clears only the paid transfer and preserves other debts", () => {
+  const people = ["A", "B", "C"];
+  const expenses = [{payer:"A", cents:9000, participants:people}];
+  const original = settle(people, expenses);
+  const paid = recordRepayment(people, expenses, [], original.transfers[0]);
+  assert.deepEqual(settle(people, expenses, paid), {
+    balances:{A:3000,B:0,C:-3000}, transfers:[{from:"C",to:"A",cents:3000}]
+  });
+  assert.throws(() => recordRepayment(people, expenses, paid, original.transfers[0]));
+  const final = recordRepayment(people, expenses, paid, {from:"C",to:"A",cents:3000});
+  assert.deepEqual(settle(people, expenses, final).transfers, []);
+  assert.deepEqual(settle(people, expenses, final.slice(0, 1)).transfers,
+                   [{from:"C",to:"A",cents:3000}]);
+});
+
+test("repayments cannot reference unknown people or use invalid cents", () => {
+  const people = ["A","B"];
+  assert.throws(() => settle(people, [], [{from:"A",to:"C",cents:10}]));
+  assert.throws(() => settle(people, [], [{from:"A",to:"B",cents:-10}]));
+  assert.throws(() => recordRepayment(people, [], [], {from:"A",to:"B",cents:10}));
+});
 
 test("converts exact ringgit values without floating point rounding", () => {
   assert.equal(parseRinggit("0.29"), 29);
