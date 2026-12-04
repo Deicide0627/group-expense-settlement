@@ -1,5 +1,14 @@
 # Group Expense Settlement
 
+## Interactive web demo (no account required)
+
+Serve this directory with `python -m http.server 8080 --bind 127.0.0.1` and
+open http://127.0.0.1:8080. Load the fictional demo or add members and
+expenses, choose who shares each bill, and inspect balances and transfers.
+Remove an expense to recalculate. The page uses the same settlement module
+as the Node.js CLI. Inputs stay in memory in your browser and reset when
+the page reloads. The static page and core module can be hosted together.
+
 A JavaScript tool for calculating who owes whom after group expenses. Run with Node.js 20+.
 
 ```sh
