@@ -9,6 +9,14 @@ Remove an expense to recalculate. The page uses the same settlement module
 as the Node.js CLI. Inputs stay in memory in your browser and reset when
 the page reloads. The static page and core module can be hosted together.
 
+When a suggested repayment has been completed outside the app, click
+**Mark as paid** next to that specific transfer. The outstanding balance
+recalculates for both people and the payment appears under Repayment history.
+Click **Undo** to remove an incorrectly recorded payment. The CLI also accepts
+an optional `repayments` array in its JSON input, with `from`, `to` and integer
+`cents` for completed transfers. Repayments are records of actual payments,
+so editing expenses afterward can create new outstanding balances.
+
 A JavaScript tool for calculating who owes whom after group expenses. Run with Node.js 20+.
 
 ```sh
